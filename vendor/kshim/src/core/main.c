@@ -418,6 +418,15 @@ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt, uint64_t l
     for (uint32_t i = 0; i + 1 < view->manifest->header.entry_count; ++i) {
         const MANIFEST_ENTRY *entry = view->entries[i];
         if (!(entry->flags & MF_ENTRY_FLAG_EXECUTABLE)) continue;
+#if defined(CONFIG_KSHIM_MENU_HIDE_LINUX) && CONFIG_KSHIM_MENU_HIDE_LINUX
+        /* Hide standalone Linux payloads from kShim's menu when Linux is
+         * expected to be launched by the UEFI boot manager. Keep the manifest
+         * payload intact as a reversible fallback, and never hide Android's
+         * base image or a UEFI FreeExec entry. */
+        if (entry->type == MF_ENTRY_TYPE_LINUX &&
+            (entry->flags & MF_ENTRY_FLAG_BASE_IMAGE) == 0)
+            continue;
+#endif
 #if defined(CONFIG_KSHIM_MENU_SESSION_SETTINGS) && CONFIG_KSHIM_MENU_SESSION_SETTINGS
         payload_boards[count] = DEVICE_BOARD_UNKNOWN;
 #endif

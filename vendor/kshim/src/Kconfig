@@ -144,6 +144,15 @@ menu "Framebuffer and UI"
             only Linux target, which suits devices with a single Linux
             partition and no microSD slot.
 
+    config KSHIM_MENU_HIDE_LINUX
+        bool "Hide non-base Linux payloads from the boot menu"
+        default n
+        help
+            Omit executable Linux manifest entries from the kShim main menu,
+            while keeping their payloads in the manifest. UEFI FreeExec entries
+            and the Android base image remain visible. This is useful when Linux
+            is launched by a separate UEFI boot manager instead of kShim.
+
     config KSHIM_CHARGER_MODE
         bool "Built-in charger screen for androidboot.mode=charger"
         depends on KSHIM_FRAMEBUFFER && KSHIM_LVGL

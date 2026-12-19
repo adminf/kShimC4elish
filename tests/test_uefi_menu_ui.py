@@ -52,3 +52,19 @@ def test_atlas_header_reserves_space_for_model_and_version_subtitle():
     assert "HeaderTextBottom = Margin / 2 + 76 + 40" in atlas
     assert "HeaderH < HeaderTextBottom + HeaderGap" in atlas
     assert "HeaderH = HeaderTextBottom + HeaderGap" in atlas
+
+
+def test_elish_hides_non_base_linux_payloads_but_keeps_uefi_visible():
+    main = (ROOT / "vendor/kshim/src/core/main.c").read_text(encoding="utf-8")
+    kconfig = (ROOT / "vendor/kshim/src/Kconfig").read_text(encoding="utf-8")
+    defconfig = (ROOT / "config/elish_defconfig").read_text(encoding="utf-8")
+
+    guard = main.index("#if defined(CONFIG_KSHIM_MENU_HIDE_LINUX)")
+    block = main[guard:main.index("#endif", guard)]
+    assert "entry->type == MF_ENTRY_TYPE_LINUX" in block
+    assert "MF_ENTRY_FLAG_BASE_IMAGE" in block
+    assert "config KSHIM_MENU_HIDE_LINUX" in kconfig
+    assert "CONFIG_KSHIM_MENU_HIDE_LINUX=y" in defconfig
+    # The UEFI role is assigned after the Linux-only filter and FreeExec is
+    # deliberately not matched by MF_ENTRY_TYPE_LINUX.
+    assert "entry->type == MF_ENTRY_TYPE_FREE_EXEC" in main

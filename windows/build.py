@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Windows-friendly wrapper around packer/make_boot.py.
 
-Adds project defaults so a user only needs to supply the stock boot image and
-a distro boot image (or drag both onto 一键构建.bat).
+Adds project defaults so a user supplies the stock boot image and either a
+Linux distro boot image or a UEFI BootShim image. Linux payload is optional
+when --uefi-boot is provided.
 """
 
 import os
@@ -19,10 +20,11 @@ def has(flag):
 
 def main():
     args = list(sys.argv[1:])
-    if not has("--stock-boot") or not has("--distro-boot"):
+    if not has("--stock-boot") or not (has("--distro-boot") or has("--linux-image") or has("--uefi-boot")):
         print("usage: windows\\build.py --stock-boot <boot_a.img> "
-              "--distro-boot <linux-boot.img> [options]", file=sys.stderr)
-        print("       (or run 一键构建.bat)", file=sys.stderr)
+              "[--distro-boot <linux-boot.img> | --linux-image <Image> --dtb <dtb> "
+              "| --uefi-boot <Mu-elish.img>] [options]", file=sys.stderr)
+        print("       --uefi-boot is required when omitting all Linux inputs.", file=sys.stderr)
         return 2
     if not has("--runtime"):
         args += ["--runtime", os.path.join(ROOT, "prebuilt", "sheng-runtime.bin")]

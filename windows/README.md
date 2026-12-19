@@ -40,6 +40,15 @@ python windows\build.py --stock-boot stock.img --distro-boot boot.img ^
 `--default linux`, `--timeout-ms 30000` and the other options match
 `scripts/make-boot.sh` on Linux.
 
+When Linux is launched entirely by UEFI, omit the distro boot image and use
+an explicit UEFI-only command:
+
+```bat
+一键构建.bat --stock-boot stock.img --uefi-boot Mu-elish.img --uefi-dtb elish.dtb --default android
+```
+
+This mode does not embed a Linux kernel, Linux DTB or initrd in `boot_a`.
+
 ## Notes
 
 - The stock kernel must come from a GKI v3/v4 boot image; the script checks the

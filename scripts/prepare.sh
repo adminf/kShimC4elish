@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Extract the stock Android kernel and the Linux payload from boot images.
+# Extract the stock Android kernel and an optional Linux payload.
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 source "$ROOT/config/elish.env"
 
 usage() {
   cat <<'USAGE'
-usage: scripts/prepare.sh --stock-boot <boot_a.img> --distro-boot <linux-boot.img> --out <dir>
-       scripts/prepare.sh --stock-boot <boot_a.img> --linux-image <Image> --dtb <dtb> [--initrd <img>] --out <dir>
+usage: scripts/prepare.sh --stock-boot <boot_a.img> [Linux payload options] --out <dir>
+
+Linux payload options (optional):
+  --distro-boot <linux-boot.img>
+  --linux-image <Image> --dtb <dtb> [--initrd <img>]
 
 --stock-boot   full boot_a dump or stock boot image
 --distro-boot  community Linux boot image (Image.gz + DTB [+ initrd])
@@ -32,14 +35,18 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$stock" ] && [ -n "$out" ] || { usage >&2; exit 1; }
-[ -n "$distro" ] || [ -n "$image" ] || { echo "need --distro-boot or --linux-image" >&2; exit 1; }
+if [ -n "$distro" ]; then
+  [ -z "$image$dtb$initrd" ] || { echo "use either --distro-boot or raw Linux inputs" >&2; exit 1; }
+elif [ -n "$image$dtb$initrd" ]; then
+  [ -n "$image" ] && [ -n "$dtb" ] || { echo "raw Linux input requires both --linux-image and --dtb" >&2; exit 1; }
+fi
 mkdir -p "$out"
 
 python3 "$ROOT/packer/extract.py" --stock --boot "$stock" --out "$out" --prefix "$ELISH_STOCK_PREFIX"
 
 if [ -n "$distro" ]; then
   python3 "$ROOT/packer/extract.py" --boot "$distro" --out "$out" --prefix "$ELISH_LINUX_PREFIX"
-else
+elif [ -n "$image" ]; then
   cp "$image" "$out/$ELISH_LINUX_PREFIX-Image"
   cp "$dtb" "$out/$ELISH_LINUX_PREFIX.dtb"
   if [ -n "$initrd" ]; then cp "$initrd" "$out/$ELISH_LINUX_PREFIX-initrd.img"; fi

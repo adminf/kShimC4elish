@@ -33,6 +33,37 @@ python3 packer/make_boot.py \
 
 `--distro-boot` 仍用于生成 Linux 菜单项；`--uefi-boot` 额外生成 UEFI 菜单项。`--default uefi` 只改变默认选择，不会移除 Android 或 Linux 项。
 
+
+`--distro-boot` 是可选参数：提供时会同时打包 kShim Linux 项；省略时则进入 UEFI-only 模式，Linux 内核、Linux DTB 和 initrd 都不会进入 `boot_a`。省略 Linux payload 时必须提供 `--uefi-boot`，且 `--default linux` 不可用。
+
+保留 Linux 菜单项：
+
+```sh
+python3 packer/make_boot.py \
+  --stock-boot boot_a-stock.img \
+  --distro-boot linux-boot.img \
+  --uefi-boot Mu-elish.img \
+  --uefi-dtb elish-csot.dtb \
+  --runtime build/kShimC.bin \
+  --out boot_a-kshim.img \
+  --default uefi
+```
+
+UEFI-only（不嵌入任何 Linux payload）：
+
+```sh
+python3 packer/make_boot.py \
+  --stock-boot boot_a-stock.img \
+  --uefi-boot Mu-elish.img \
+  --uefi-dtb elish-csot.dtb \
+  --runtime build/kShimC.bin \
+  --out boot_a-uefi-only.img \
+  --default android
+```
+
+在 UEFI-only 模式下，manifest 中不应出现 `Linux`、Linux DTB 或 `initrd` 条目。`--default uefi` 也可用，它会把默认选择指向动态计算后的 UEFI 索引；不再假设 UEFI 固定为 `Image-04`。
+
+
 若 UEFI boot image 没有自带 DTB，可以显式提供：
 
 ```sh

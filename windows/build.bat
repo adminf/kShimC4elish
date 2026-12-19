@@ -12,6 +12,21 @@ if errorlevel 1 (
   exit /b 1
 )
 
+rem Advanced mode: pass regular windows\build.py options directly. This allows
+rem UEFI-only builds without a distro boot image:
+rem   build.bat --stock-boot stock.img --uefi-boot Mu-elish.img --uefi-dtb elish.dtb
+if /I "%~1"=="--stock-boot" (
+  %PY% windows\build.py %*
+  if errorlevel 1 (
+    echo.
+    echo [FAILED] 构建失败，见上面的错误信息。
+    pause
+    exit /b 1
+  )
+  pause
+  exit /b 0
+)
+
 set "STOCK="
 for %%F in (backup\boot_a.img out\backup\boot_a.img boot_a.img stock\boot_a.img stock\boot_a-stock.img) do (
   if not defined STOCK if exist "%%F" set "STOCK=%%F"

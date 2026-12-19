@@ -34,6 +34,14 @@ python windows\build.py --stock-boot stock.img --distro-boot boot.img ^
 
 `--default linux`、`--timeout-ms 30000` 等参数与 Linux 版 `scripts/make-boot.sh` 相同。
 
+若 Linux 完全由 UEFI 启动，可以省略发行版 `boot.img`，通过命令行模式只打包 Android + UEFI：
+
+```bat
+一键构建.bat --stock-boot stock.img --uefi-boot Mu-elish.img --uefi-dtb elish.dtb --default android
+```
+
+此时 Linux 内核、DTB 和 initrd 都不会写入 `boot_a`。Linux 必须由 UEFI Boot Manager 独立启动。
+
 ## 说明
 
 - 原厂内核必须从 GKI v3/v4 boot 镜像中取；脚本会检查内核头。

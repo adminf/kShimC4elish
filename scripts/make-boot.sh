@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-shot: stock boot image + Linux kernel/DTB (+ optional initrd) -> boot_a.img
+# One-shot: stock Android boot + optional Linux and/or UEFI payloads -> boot_a.img
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 source "$ROOT/config/elish.env"
@@ -7,10 +7,14 @@ source "$ROOT/config/elish.env"
 usage() {
   cat <<'USAGE'
 usage:
+  scripts/make-boot.sh --stock-boot <stock_boot_a.img> [Linux payload] --uefi-boot <uefi-boot.img> [options]
   scripts/make-boot.sh --stock-boot <stock_boot_a.img> --distro-boot <linux-boot.img> [options]
   scripts/make-boot.sh --stock-boot <stock_boot_a.img> --linux-image <Image> --dtb <dtb> [--initrd <img>] [options]
 
-optional UEFI entry:
+Linux payload is optional when --uefi-boot is supplied. In that mode, no Linux
+kernel, Linux DTB or initrd is added to boot_a; Linux must be started by UEFI.
+
+UEFI entry:
   --uefi-boot <boot.img>    EDK2-MSM / Mu-Silicium BootShim + UEFI FD Android boot image
   --uefi-dtb <dtb>          explicit UEFI DTB (only if boot image has no DTB)
 
@@ -65,10 +69,10 @@ done
 [ -z "$uefi_dtb" ] || [ -f "$uefi_dtb" ] || { echo "missing UEFI DTB: $uefi_dtb" >&2; exit 1; }
 if [ -n "$distro" ]; then
   [ -z "$image$dtb$initrd" ] || { echo "use either --distro-boot or --linux-image/--dtb" >&2; exit 1; }
-elif [ -n "$image" ] && [ -n "$dtb" ]; then
-  :
-else
-  echo "missing Linux payload: --distro-boot or (--linux-image and --dtb)" >&2
+elif [ -n "$image$dtb$initrd" ]; then
+  [ -n "$image" ] && [ -n "$dtb" ] || { echo "raw Linux payload requires both --linux-image and --dtb" >&2; exit 1; }
+elif [ -z "$uefi" ]; then
+  echo "Linux payload is optional only when --uefi-boot is supplied" >&2
   usage >&2; exit 1
 fi
 
@@ -102,7 +106,7 @@ trap cleanup EXIT
 prep=(--stock-boot "$stock" --out "$work")
 if [ -n "$distro" ]; then
   prep+=(--distro-boot "$distro")
-else
+elif [ -n "$image" ]; then
   prep+=(--linux-image "$image" --dtb "$dtb")
   [ -n "$initrd" ] && prep+=(--initrd "$initrd")
 fi

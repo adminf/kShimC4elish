@@ -68,6 +68,14 @@ bash scripts/make-boot.sh \
   --distro-boot deepin-boot.img \
   --out out/boot_a.img
 
+# UEFI-only: no Linux kernel / DTB / initrd is embedded
+bash scripts/make-boot.sh \
+  --stock-boot stock_boot_a.img \
+  --uefi-boot mu-silicium-uefi-boot.img \
+  --uefi-dtb elish-uefi.dtb \
+  --default android \
+  --out out/boot_a-uefi-only.img
+
 # Test one-shot boot first without flashing:
 fastboot boot out/boot_a.img
 ```

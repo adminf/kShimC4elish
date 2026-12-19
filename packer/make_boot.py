@@ -79,7 +79,62 @@ def patch_dtb(src, dst, bootargs, initrd_index):
         die("Linux DTB /chosen bootargs mismatch: %r" % got)
 
 
-def write_config(path, args, staged):
+def build_layout(staged):
+    """Return the ordered manifest entries and their dynamic indices.
+
+    Android is always Image-00. Linux entries are included only when a Linux
+    payload was staged. UEFI follows the optional Linux entries, so a
+    UEFI-only build does not leave empty or placeholder Linux slots behind.
+    The packer appends the attached Shim entry after all configured entries.
+    """
+    entries = []
+    indices = {
+        "android_index": 0,
+        "linux_index": None,
+        "linux_dtb_index": None,
+        "initrd_index": None,
+        "uefi_index": None,
+        "uefi_dtb_index": None,
+    }
+
+    def add(name, key, type_name, align, base_image=False):
+        index = len(entries)
+        item = {
+            "index": index,
+            "section": "Image-%02d" % index,
+            "name": name,
+            "key": key,
+            "type": type_name,
+            "align": align,
+            "base_image": base_image,
+            "dtb_entry": None,
+        }
+        entries.append(item)
+        return index
+
+    add("Android", "android", "Linux", 21, base_image=True)
+
+    if staged.get("linux"):
+        indices["linux_index"] = add("Linux", "linux", "Linux", 21)
+        if staged.get("dtb"):
+            dtb_name = os.path.splitext(os.path.basename(staged["dtb"]))[0] + "-dtb"
+            dtb_index = add(dtb_name, "dtb", "DTB", 3)
+            indices["linux_dtb_index"] = dtb_index
+            entries[indices["linux_index"]]["dtb_entry"] = dtb_index
+        if staged.get("initrd"):
+            indices["initrd_index"] = add("initrd", "initrd", "Blob", 12)
+
+    if staged.get("uefi"):
+        indices["uefi_index"] = add("UEFI", "uefi", "FreeExec", 2)
+        if staged.get("uefi_dtb"):
+            dtb_index = add("uefi-dtb", "uefi_dtb", "DTB", 3)
+            indices["uefi_dtb_index"] = dtb_index
+            entries[indices["uefi_index"]]["dtb_entry"] = dtb_index
+
+    return entries, indices
+
+
+def write_config(path, args, staged, layout):
     blocks = [
         "[Pack]",
         "Shim = %s" % args.runtime,
@@ -87,70 +142,22 @@ def write_config(path, args, staged):
         "Default = %s" % args.default_section,
         "Timeout = %d" % args.timeout_ms,
         "",
-        "[Image-00]",
-        "Name = Android",
-        "Path = %s" % staged["android"],
-        "Type = Linux",
-        "BaseImage = true",
-        "Align = 21",
-        "",
-        "[Image-01]",
-        "Name = Linux",
-        "Path = %s" % staged["linux"],
-        "Type = Linux",
-        "BaseImage = false",
-        "Align = 21",
     ]
-    if staged.get("dtb"):
+    for item in layout[0]:
         blocks += [
-            "DeviceTreeBlob = Image-02",
-            "",
-            "[Image-02]",
-            "Name = %s" % (os.path.splitext(os.path.basename(staged["dtb"]))[0] + "-dtb"),
-            "Path = %s" % staged["dtb"],
-            "Type = DTB",
-            "BaseImage = false",
-            "Align = 3",
-            "",
+            "[%s]" % item["section"],
+            "Name = %s" % item["name"],
+            "Path = %s" % staged[item["key"]],
+            "Type = %s" % item["type"],
+            "BaseImage = %s" % ("true" if item["base_image"] else "false"),
+            "Align = %d" % item["align"],
         ]
-    if staged.get("initrd"):
-        blocks += [
-            "[Image-03]",
-            "Name = initrd",
-            "Path = %s" % staged["initrd"],
-            "Type = Blob",
-            "BaseImage = false",
-            "Align = 12",
-            "",
-        ]
-    if staged.get("uefi"):
-        blocks += [
-            "[Image-04]",
-            "Name = UEFI",
-            "Path = %s" % staged["uefi"],
-            "Type = FreeExec",
-            "BaseImage = false",
-            "Align = 2",
-        ]
-        if staged.get("uefi_dtb"):
-            blocks += [
-                "DeviceTreeBlob = Image-05",
-            ]
+        if item["dtb_entry"] is not None:
+            blocks += ["DeviceTreeBlob = Image-%02d" % item["dtb_entry"]]
         blocks += [""]
-        if staged.get("uefi_dtb"):
-            blocks += [
-                "[Image-05]",
-                "Name = uefi-dtb",
-                "Path = %s" % staged["uefi_dtb"],
-                "Type = DTB",
-                "BaseImage = false",
-                "Align = 3",
-                "",
-            ]
     blocks += ["[Manifest]", "Type = Manifest", ""]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(blocks))
-
 
 def verify_dtb_entry(packed, entries, expected_index, staged_path, label):
     entry = entries[expected_index]
@@ -162,7 +169,7 @@ def verify_dtb_entry(packed, entries, expected_index, staged_path, label):
         die("%s payload changed during packing" % label)
 
 
-def verify(packed, stock, staged, args):
+def verify(packed, stock, staged, args, layout):
     m = manifest.parse(packed)
     if m["image_size"] != len(packed):
         die("manifest image_size %d != packed size %d" % (m["image_size"], len(packed)))
@@ -174,35 +181,14 @@ def verify(packed, stock, staged, args):
         if base[field] != want:
             die("base image backup %s 0x%x != stock header 0x%x"
                 % (field, base[field], want))
-    if bootimg.u64(stock["kernel"], 0x20) or bootimg.u64(stock["kernel"], 0x28) \
-            or bootimg.u64(stock["kernel"], 0x30):
+    if (bootimg.u64(stock["kernel"], 0x20) or
+            bootimg.u64(stock["kernel"], 0x28) or
+            bootimg.u64(stock["kernel"], 0x30)):
         die("stock kernel header slots 0x20/0x28/0x30 are not zero; "
             "extract the kernel from a factory boot image")
 
-    expected_names = ["Android", "Linux"]
-    index = 2
-    linux_dtb_index = None
-    initrd_index = None
-    uefi_index = None
-    uefi_dtb_index = None
-    if staged.get("dtb"):
-        expected_names.append(os.path.splitext(os.path.basename(staged["dtb"]))[0] + "-dtb")
-        linux_dtb_index = index
-        index += 1
-    if staged.get("initrd"):
-        expected_names.append("initrd")
-        initrd_index = index
-        index += 1
-    if staged.get("uefi"):
-        expected_names.append("UEFI")
-        uefi_index = index
-        index += 1
-    if staged.get("uefi_dtb"):
-        expected_names.append("uefi-dtb")
-        uefi_dtb_index = index
-        index += 1
-    expected_names.append("Attached Shim")
-
+    layout_entries, indices = layout
+    expected_names = [item["name"] for item in layout_entries] + ["Attached Shim"]
     names = [e["name"] for e in m["entries"]]
     if names != expected_names:
         die("manifest entries %r != expected %r" % (names, expected_names))
@@ -210,25 +196,37 @@ def verify(packed, stock, staged, args):
         die("manifest entry count mismatch")
 
     entries = m["entries"]
-    android, linux = entries[:2]
+    android = entries[indices["android_index"]]
     if android["type_name"] != "Linux" or "BASE_IMAGE" not in android["flag_names"]:
         die("entry 0 is not a Linux base image")
     if "EXECUTABLE" not in android["flag_names"]:
         die("entry 0 is not executable")
-    if linux["type_name"] != "Linux":
-        die("entry 1 is not a Linux image")
 
-    if linux_dtb_index is not None:
-        if "HAS_DTB" not in linux["flag_names"] or linux["dtb_entry"] != linux_dtb_index:
-            die("Linux entry has an incorrect DTB reference")
-        verify_dtb_entry(packed, entries, linux_dtb_index, staged["dtb"], "Linux DTB")
-    elif "HAS_DTB" in linux["flag_names"]:
-        die("Linux entry unexpectedly carries a DTB")
+    linux_index = indices["linux_index"]
+    linux_dtb_index = indices["linux_dtb_index"]
+    initrd_index = indices["initrd_index"]
+    uefi_index = indices["uefi_index"]
+    uefi_dtb_index = indices["uefi_dtb_index"]
+
+    if linux_index is not None:
+        linux = entries[linux_index]
+        if linux["type_name"] != "Linux":
+            die("Linux entry is not a Linux image")
+        if linux_dtb_index is not None:
+            if ("HAS_DTB" not in linux["flag_names"] or
+                    linux["dtb_entry"] != linux_dtb_index):
+                die("Linux entry has an incorrect DTB reference")
+            verify_dtb_entry(packed, entries, linux_dtb_index,
+                             staged["dtb"], "Linux DTB")
+        elif "HAS_DTB" in linux["flag_names"]:
+            die("Linux entry unexpectedly carries a DTB")
+    elif any(key in staged for key in ("dtb", "initrd")):
+        die("Linux DTB/initrd was staged without a Linux kernel")
 
     if initrd_index is not None:
         initrd_entry = entries[initrd_index]
-        if initrd_entry["type_name"] != "Blob" or \
-                initrd_entry["size"] != os.path.getsize(staged["initrd"]):
+        if (initrd_entry["type_name"] != "Blob" or
+                initrd_entry["size"] != os.path.getsize(staged["initrd"])):
             die("initrd entry mismatch")
 
     if uefi_index is not None:
@@ -257,28 +255,27 @@ def verify(packed, stock, staged, args):
         die("shim size %d != runtime %d" % (shim["size"], os.path.getsize(args.runtime)))
     if m["timeout_ms"] != args.timeout_ms:
         die("timeout mismatch")
-    expected_default = {"android": 0, "linux": 1, "uefi": uefi_index}[args.default]
+
+    expected_default = indices[args.default + "_index"]
     if expected_default is None or m["default_entry"] != expected_default:
         die("default entry %d != expected %s index %s" %
             (m["default_entry"], args.default, expected_default))
     for entry in entries:
         if entry["offset"] + entry["size"] > m["manifest_offset"]:
             die("entry %s overlaps manifest" % entry["name"])
-    return m, {"linux_dtb_index": linux_dtb_index, "initrd_index": initrd_index,
-               "uefi_index": uefi_index, "uefi_dtb_index": uefi_dtb_index}
-
+    return m, indices
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stock-boot", required=True, help="stock boot_a image/dump")
-    ap.add_argument("--distro-boot", help="Linux Android boot image (Image.gz + DTB [+ initrd])")
+    ap.add_argument("--distro-boot", help="optional Linux Android boot image (Image.gz + DTB [+ initrd]); omit for UEFI-only")
     ap.add_argument("--linux-image", help="raw ARM64 Linux Image")
     ap.add_argument("--dtb", help="Linux DTB (required unless --no-dtb)")
     ap.add_argument("--no-dtb", action="store_true",
                     help="diagnostic: omit the Linux DTB and pass the ABL DT through")
     ap.add_argument("--initrd", help="optional Linux initramfs/initrd image")
-    ap.add_argument("--uefi-boot", help="Android boot image containing BootShim.bin + UEFI.fd")
+    ap.add_argument("--uefi-boot", help="Android boot image containing BootShim.bin + UEFI.fd (required when omitting Linux)")
     ap.add_argument("--uefi-dtb", help="optional explicit UEFI DTB override; copied unchanged")
     ap.add_argument("--runtime", required=True, help="4 MiB kShimC runtime")
     ap.add_argument("--out", required=True, help="output boot image path")
@@ -298,8 +295,8 @@ def main():
         if value:
             setattr(args, name, os.path.abspath(value))
 
-    if args.distro_boot and (args.linux_image or args.dtb or args.initrd):
-        die("--distro-boot cannot be combined with --linux-image/--dtb/--initrd")
+    if args.distro_boot and (args.linux_image or args.dtb or args.initrd or args.no_dtb):
+        die("--distro-boot cannot be combined with --linux-image/--dtb/--initrd/--no-dtb")
     if args.uefi_dtb and not args.uefi_boot:
         die("--uefi-dtb requires --uefi-boot")
     if args.default == "uefi" and not args.uefi_boot:
@@ -321,14 +318,20 @@ def main():
         if "initrd" in got:
             args.initrd = got["initrd"]["path"]
 
-    if not args.linux_image:
-        die("--linux-image is required unless --distro-boot")
-    if args.no_dtb and args.dtb:
-        die("--dtb and --no-dtb are mutually exclusive")
-    if not args.no_dtb and not args.dtb:
-        die("--dtb is required unless --no-dtb")
-    if args.initrd and args.no_dtb:
-        die("--initrd requires a Linux DTB (kshim,initrd-entry lives there)")
+    if args.linux_image:
+        if args.no_dtb and args.dtb:
+            die("--dtb and --no-dtb are mutually exclusive")
+        if not args.no_dtb and not args.dtb:
+            die("--dtb is required unless --no-dtb")
+        if args.initrd and args.no_dtb:
+            die("--initrd requires a Linux DTB (kshim,initrd-entry lives there)")
+    else:
+        if args.dtb or args.initrd or args.no_dtb:
+            die("--dtb/--initrd/--no-dtb require --linux-image or --distro-boot")
+        if not args.uefi_boot:
+            die("omitting the Linux payload requires --uefi-boot")
+    if args.default == "linux" and not args.linux_image:
+        die("--default linux requires --distro-boot or --linux-image")
 
     uefi_info = None
     if args.uefi_boot:
@@ -349,8 +352,6 @@ def main():
         if not args.uefi_dtb:
             args.uefi_dtb = extracted_uefi_dtb
 
-    args.default_section = {"android": "Image-00", "linux": "Image-01",
-                            "uefi": "Image-04"}[args.default]
     if not os.path.exists(args.packer):
         die("packer not built: %s (run packer/build_packer.sh)" % args.packer)
     if args.timeout_ms <= 0:
@@ -365,19 +366,21 @@ def main():
     if stock["version"] not in (1, 2, 3, 4):
         die("expected an Android boot v1/v2/v3/v4 stock image, got v%d" % stock["version"])
 
-    linux_image = read(args.linux_image, "Linux Image")
-    if linux_image[:2] == b"\x1f\x8b":
+    linux_image = None
+    if args.linux_image:
+        linux_image = read(args.linux_image, "Linux Image")
+        if linux_image[:2] == b"\x1f\x8b":
+            try:
+                d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                linux_image = d.decompress(linux_image) + d.flush()
+            except zlib.error as e:
+                die("cannot decompress Linux Image.gz: %s" % e)
+            if not d.eof:
+                die("truncated gzip stream in Linux Image.gz")
         try:
-            d = zlib.decompressobj(16 + zlib.MAX_WBITS)
-            linux_image = d.decompress(linux_image) + d.flush()
-        except zlib.error as e:
-            die("cannot decompress Linux Image.gz: %s" % e)
-        if not d.eof:
-            die("truncated gzip stream in Linux Image.gz")
-    try:
-        bootimg.assert_raw_arm64_image(linux_image, "Linux Image")
-    except bootimg.BootImageError as e:
-        die(str(e))
+            bootimg.assert_raw_arm64_image(linux_image, "Linux Image")
+        except bootimg.BootImageError as e:
+            die(str(e))
 
     dtb = None
     if args.dtb:
@@ -397,12 +400,14 @@ def main():
     os.makedirs(work, exist_ok=True)
     staged = {
         "android": os.path.join(work, "stock-kernel.img"),
-        "linux": os.path.join(work, "linux-Image"),
         "packed": os.path.join(work, "packed-kernel.bin"),
     }
-    for src, dst in ((stock["kernel"], staged["android"]), (linux_image, staged["linux"])):
-        with open(dst, "wb") as f:
-            f.write(src)
+    with open(staged["android"], "wb") as f:
+        f.write(stock["kernel"])
+    if linux_image is not None:
+        staged["linux"] = os.path.join(work, "linux-Image")
+        with open(staged["linux"], "wb") as f:
+            f.write(linux_image)
     if dtb:
         staged["dtb"] = os.path.join(work, os.path.basename(args.dtb))
     if initrd:
@@ -418,11 +423,18 @@ def main():
         with open(staged["uefi_dtb"], "wb") as f:
             f.write(uefi_dtb)
 
-    initrd_index = 3 if (initrd and dtb) else None
+    layout = build_layout(staged)
+    layout_entries, indices = layout
+    default_index = indices[args.default + "_index"]
+    if default_index is None:
+        die("--default %s has no corresponding payload" % args.default)
+    args.default_section = layout_entries[default_index]["section"]
     if dtb:
-        patch_dtb(args.dtb, staged["dtb"], args.bootargs, initrd_index)
+        patch_dtb(args.dtb, staged["dtb"], args.bootargs, indices["initrd_index"])
+
+
     config = os.path.join(work, "pack.ini")
-    write_config(config, args, staged)
+    write_config(config, args, staged, layout)
 
     proc = subprocess.run([args.packer, config], capture_output=True, text=True)
     sys.stderr.write(proc.stdout)
@@ -430,7 +442,7 @@ def main():
     if proc.returncode != 0:
         die("MultiBootKernelPatcher failed (%d)" % proc.returncode)
     packed = read(staged["packed"], "packed kernel")
-    m, entry_indices = verify(packed, stock, staged, args)
+    m, entry_indices = verify(packed, stock, staged, args, layout)
 
     out = bootimg.build(stock, packed, pad_to=None)
     total = len(out)
@@ -458,6 +470,7 @@ def main():
         "sha256": hashlib.sha256(out).hexdigest(),
         "default": args.default,
         "timeout_ms": args.timeout_ms,
+        "linux_payload_included": linux_image is not None,
         "linux_bootargs": args.bootargs if dtb else None,
         "initrd_index": entry_indices["initrd_index"],
         "uefi": ({k: uefi_info[k] for k in
@@ -473,7 +486,8 @@ def main():
     for tmp in temp_dirs:
         shutil.rmtree(tmp, ignore_errors=True)
     print(json.dumps({k: report[k] for k in
-                      ("output", "size", "free", "header_version", "sha256", "default")},
+                      ("output", "size", "free", "header_version", "sha256", "default",
+                       "linux_payload_included")},
                      indent=2, ensure_ascii=False))
     return 0
 

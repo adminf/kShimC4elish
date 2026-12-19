@@ -9,10 +9,14 @@ usage() {
 usage: scripts/build.sh --payload <dir> --runtime <kShimC.bin> --out <boot_a.img> [options]
 
 payload dir must contain:
-  stock-boot.img       stock Android boot image (v4)
+  stock-boot.img       stock Android boot image (v1-v4)
+
+optional Linux payload files:
   linux-Image          Linux kernel (raw ARM64 Image)
-  linux.dtb            device tree blob
+  linux.dtb            device tree blob (required with linux-Image)
   linux-initrd.img     optional initrd
+
+A Linux payload may be omitted when --uefi-boot is provided.
 
 options:
   --default android|linux|uefi menu default (default: android)
@@ -46,9 +50,21 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$payload" ] && [ -n "$runtime" ] && [ -n "$out" ] || { usage >&2; exit 1; }
 
-for f in "$payload/stock-boot.img" "$payload/linux-Image" "$payload/linux.dtb" "$runtime"; do
+for f in "$payload/stock-boot.img" "$runtime"; do
   [ -f "$f" ] || { echo "missing: $f" >&2; exit 1; }
 done
+linux_args=()
+if [ -f "$payload/linux-Image" ]; then
+  [ -f "$payload/linux.dtb" ] || { echo "missing Linux DTB: $payload/linux.dtb" >&2; exit 1; }
+  linux_args=(--linux-image "$payload/linux-Image" --dtb "$payload/linux.dtb")
+  if [ -f "$payload/linux-initrd.img" ]; then
+    linux_args+=(--initrd "$payload/linux-initrd.img")
+  fi
+elif [ -f "$payload/linux.dtb" ] || [ -f "$payload/linux-initrd.img" ]; then
+  echo "orphan Linux DTB/initrd found without linux-Image" >&2; exit 1
+elif [ -z "$uefi" ]; then
+  echo "no Linux payload: provide --uefi-boot when omitting Linux" >&2; exit 1
+fi
 if [ -n "$uefi_dtb" ] && [ -z "$uefi" ]; then
   echo "--uefi-dtb requires --uefi-boot" >&2; exit 1
 fi
@@ -58,17 +74,13 @@ fi
 if [ -n "$uefi_dtb" ]; then
   [ -f "$uefi_dtb" ] || { echo "missing UEFI DTB: $uefi_dtb" >&2; exit 1; }
 fi
-initrd=()
-if [ -f "$payload/linux-initrd.img" ]; then initrd=(--initrd "$payload/linux-initrd.img"); fi
 uefi_args=()
 if [ -n "$uefi" ]; then uefi_args+=(--uefi-boot "$uefi"); fi
 if [ -n "$uefi_dtb" ]; then uefi_args+=(--uefi-dtb "$uefi_dtb"); fi
 
 python3 "$ROOT/packer/make_boot.py" \
   --stock-boot "$payload/stock-boot.img" \
-  --linux-image "$payload/linux-Image" \
-  --dtb "$payload/linux.dtb" \
-  "${initrd[@]}" \
+  "${linux_args[@]}" \
   "${uefi_args[@]}" \
   --runtime "$runtime" \
   --out "$out" \
