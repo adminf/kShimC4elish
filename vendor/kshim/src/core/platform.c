@@ -2219,7 +2219,17 @@ static int platform_select(uint64_t fdt, const char *const *names,
         kshim_boot_metrics_record_once(KSHIM_BOOT_STAGE_ENTRIES);
         kshim_lvgl_set_countdown(&Lvgl, menu.timeout);
         kshim_lvgl_set_countdown(&Lvgl, 0U);
-        { char rb3[64]; snprintf(rb3, sizeof(rb3), "RB=%llx", (unsigned long long)kshim_mmu_image_base()); kshim_lvgl_set_status(&Lvgl, rb3); }
+        {
+            char rb3[128];
+            uint64_t is = 0, ie = 0;
+            int ci = fdt_path_offset(menu.fdt, "/chosen");
+            const unsigned char *ip = ci >= 0 ? fdt_getprop(menu.fdt, ci, "linux,initrd-start", NULL) : NULL;
+            const unsigned char *ep = ci >= 0 ? fdt_getprop(menu.fdt, ci, "linux,initrd-end", NULL) : NULL;
+            for (int k = 0; ip && k < 8; ++k) is = (is << 8) | ip[k];
+            for (int k = 0; ep && k < 8; ++k) ie = (ie << 8) | ep[k];
+            snprintf(rb3, sizeof(rb3), "RB=%llx I=%llx-%llx", (unsigned long long)kshim_mmu_image_base(), (unsigned long long)is, (unsigned long long)ie);
+            kshim_lvgl_set_status(&Lvgl, rb3);
+        }
         menu.timeout = 0;
         uint64_t start = get_current_time();
         for (;;) {
