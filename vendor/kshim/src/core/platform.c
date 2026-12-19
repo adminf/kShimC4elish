@@ -1001,6 +1001,7 @@ static int menu_fill_device_info(struct menu_selection *menu)
              info->board == DEVICE_BOARD_TB322FC ? "TB322FC" :
              info->board == DEVICE_BOARD_TB323FU ? "TB323FU" :
              info->board == DEVICE_BOARD_SHENG ? "Xiaomi Pad 6S Pro" :
+             info->board == DEVICE_BOARD_ENUMA ? "emuna" :
              info->board == DEVICE_BOARD_ELISH ? "Xiaomi Pad 5 Pro" :
              kshim_menu_text(KSHIM_TEXT_UNKNOWN));
     snprintf(menu->info_values[1], sizeof(menu->info_values[1]), "%s",
@@ -1166,6 +1167,7 @@ static const char *settings_board_name(enum device_board board)
     if (board == DEVICE_BOARD_TB323FU) return kshim_menu_text(KSHIM_TEXT_BOARD_TB323FU_NAME);
     if (board == DEVICE_BOARD_SHENG) return "Xiaomi Pad 6S Pro";
     if (board == DEVICE_BOARD_ELISH) return "Xiaomi Pad 5 Pro";
+    if (board == DEVICE_BOARD_ENUMA) return "emuna";
     return kshim_menu_text(KSHIM_TEXT_UNKNOWN);
 }
 /* Localized platform code for a board. */
@@ -1175,6 +1177,7 @@ static const char *settings_board_code(enum device_board board)
     if (board == DEVICE_BOARD_TB323FU) return kshim_menu_text(KSHIM_TEXT_DEVICE_TB323FU_NAME);
     if (board == DEVICE_BOARD_SHENG) return "sheng";
     if (board == DEVICE_BOARD_ELISH) return "elish";
+    if (board == DEVICE_BOARD_ENUMA) return "emuna";
     return kshim_menu_text(KSHIM_TEXT_UNKNOWN);
 }
 /* Row index of the selectable Default-page row that matches the resolved

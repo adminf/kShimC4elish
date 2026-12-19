@@ -236,8 +236,11 @@ void device_info_read(const void *validated_fdt, struct device_info *info)
         soc8250 = list_contains(compatible, compat_len, "qcom,sm8250") ||
                   list_contains(compatible, compat_len, "qcom,kona") ||
                   list_contains(compatible, compat_len, "qcom,kona-mtp");
+        bool enuma = false;
         elish = list_contains(compatible, compat_len, "xiaomi,elish") ||
                 (soc8250 && model_contains(model, "elish"));
+        enuma = list_contains(compatible, compat_len, "xiaomi,enuma") ||
+                (soc8250 && model_contains(model, "enuma"));
 
         /* The trusted Linux reference pairing (elden + sm8750) is unchanged.
          * A stock TB322FC is additionally accepted from the measured .096
@@ -267,6 +270,8 @@ void device_info_read(const void *validated_fdt, struct device_info *info)
             info->board = tb322 ? DEVICE_BOARD_TB322FC : DEVICE_BOARD_TB323FU;
         else if (!tb322 && !tb323 && sheng)
             info->board = DEVICE_BOARD_SHENG;
+        else if (!tb322 && !tb323 && !sheng && enuma)
+            info->board = DEVICE_BOARD_ENUMA;
         else if (!tb322 && !tb323 && !sheng && elish)
             info->board = DEVICE_BOARD_ELISH;
 
