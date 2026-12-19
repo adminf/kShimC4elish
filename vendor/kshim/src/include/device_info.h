@@ -76,6 +76,7 @@ enum device_board {
     DEVICE_BOARD_TB323FU,
     DEVICE_BOARD_SHENG,
     DEVICE_BOARD_ELISH,
+    DEVICE_BOARD_ENUMA,
 };
 
 enum device_soc {

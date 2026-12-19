@@ -6,6 +6,13 @@
 #include "pl011_uart.h"
 #include <lib/stdport.h>
 
+static uint64_t kshim_cntfrq(void)
+{
+    uint64_t F = arm64_read_cntfrq();
+    if (F == 0ULL || F > 1000000000ULL) return 19200000ULL; /* SM8250 */
+    return F;
+}
+
 typedef struct ARM64_ARCH_TIMER_CONTEXT
 {
     /* IRQ ID */
@@ -24,7 +31,7 @@ ARM64_ARCH_TIMER_CONTEXT *timer_context = NULL;
 
 uint64_t delay(uint64_t micro_seconds)
 {
-    uint64_t target_time = arm64_read_cntpct() + (arm64_read_cntfrq() * (micro_seconds) / 1000000);
+    uint64_t target_time = arm64_read_cntpct() + (kshim_cntfrq() * (micro_seconds) / 1000000);
     uint64_t start = arm64_read_cntpct();
     while (arm64_read_cntpct() < target_time)
     {
@@ -37,7 +44,7 @@ uint64_t delay(uint64_t micro_seconds)
 // @Return: unit milli seconds
 uint64_t get_current_time()
 {
-    uint64_t current_time = arm64_read_cntpct() * 1000 / arm64_read_cntfrq();
+    uint64_t current_time = arm64_read_cntpct() * 1000 / kshim_cntfrq();
     return current_time;
 }
 
@@ -52,7 +59,7 @@ void arm64_arch_timer_interrupt_handler(
     gicv3_end_of_interrupt(int_id);
 
     // Reload timer
-    uint64_t period_ticks = (arm64_read_cntfrq() * timer_context->period / 1000000);
+    uint64_t period_ticks = (kshim_cntfrq() * timer_context->period / 1000000);
     uint64_t target_ticks = arm64_read_cntpct() + period_ticks;
     while ((target_ticks + period_ticks) < arm64_read_cntpct())
     {
@@ -79,7 +86,7 @@ void arm64_arch_timer_init(
     timer_context->hyp_ppi = arch_timer_hyp_irq_no;
     timer_context->nonsec_ppi = arch_timer_nonsec_irq_no;
     timer_context->sec_ppi = arch_timer_sec_irq_no;
-    timer_context->cntfrq = arm64_read_cntfrq(); // Get timer frequency
+    timer_context->cntfrq = kshim_cntfrq(); // Get timer frequency
     timer_context->period = 1000 * 1000;         // Default period is 1 sec
 
     // 1. Disable timer
@@ -95,7 +102,7 @@ void arm64_arch_timer_init(
     gicv3_register_interrupt(arch_timer_hyp_irq_no, arm64_arch_timer_interrupt_handler);
 
     // 3. Set period, assume 1s here.
-    uint64_t target_tick = arm64_read_cntpct() + (arm64_read_cntfrq() * timer_context->period / 1000000);
+    uint64_t target_tick = arm64_read_cntpct() + (kshim_cntfrq() * timer_context->period / 1000000);
     arm64_write_cntpcval(target_tick);
 
     // 4. Re-enable timer

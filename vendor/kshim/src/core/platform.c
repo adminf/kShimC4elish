@@ -791,9 +791,17 @@ static void charging_loop(void)
     }
 }
 #endif
+uint64_t kshim_handoff_dt = 0;
+
 int kshim_platform_prepare_handoff(void)
 {
 #if CONFIG_KSHIM_FRAMEBUFFER && CONFIG_KSHIM_LVGL
+    {
+        char hb[64];
+        snprintf(hb, sizeof(hb), "DT=%llx", (unsigned long long)kshim_handoff_dt);
+        kshim_lvgl_set_status(&Lvgl, hb);
+        for (int hi = 0; hi < 240; ++hi) menu_frame();
+    }
 #if CONFIG_KSHIM_TOUCH
     TouchReady = 0;
     if (touch_quiesce()) return -1;
@@ -1002,6 +1010,7 @@ static int menu_fill_device_info(struct menu_selection *menu)
              info->board == DEVICE_BOARD_TB323FU ? "TB323FU" :
              info->board == DEVICE_BOARD_SHENG ? "Xiaomi Pad 6S Pro" :
              info->board == DEVICE_BOARD_ELISH ? "Xiaomi Pad 5 Pro" :
+             info->board == DEVICE_BOARD_ENUMA ? "Xiaomi Pad 5 Pro 5G" :
              kshim_menu_text(KSHIM_TEXT_UNKNOWN));
     snprintf(menu->info_values[1], sizeof(menu->info_values[1]), "%s",
              info->soc == DEVICE_SOC_SM8750 ? "SM8750" :
@@ -1175,6 +1184,7 @@ static const char *settings_board_code(enum device_board board)
     if (board == DEVICE_BOARD_TB323FU) return kshim_menu_text(KSHIM_TEXT_DEVICE_TB323FU_NAME);
     if (board == DEVICE_BOARD_SHENG) return "sheng";
     if (board == DEVICE_BOARD_ELISH) return "elish";
+    if (board == DEVICE_BOARD_ENUMA) return "enuma";
     return kshim_menu_text(KSHIM_TEXT_UNKNOWN);
 }
 /* Row index of the selectable Default-page row that matches the resolved

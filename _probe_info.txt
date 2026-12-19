@@ -1,0 +1,12 @@
+origin	https://github.com/adminf/kShimC4elish (fetch)
+origin	https://github.com/adminf/kShimC4elish (push)
+upstream	https://github.com/lgs3137/kShimC4elish.git (fetch)
+upstream	https://github.com/lgs3137/kShimC4elish.git (push)
+---
+196M	vendor/kshim.snapshot
+52M	vendor/kshim.lib.upstream
+138M	vendor/kshim.tp.upstream
+1006M	vendor/kshim
+59M	out
+---
+{"isPrivate":false,"nameWithOwner":"adminf/kShimC4elish","pushedAt":"2026-12-19T07:01:31Z","url":"https://github.com/adminf/kShimC4elish"}
