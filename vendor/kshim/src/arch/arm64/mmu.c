@@ -430,10 +430,8 @@ static void disable_at_el(uint64_t exception_level)
 
     __asm__ volatile("dsb sy" ::: "memory");
     if (exception_level == CURRENT_EL1) {
-        /* Hand the kernel the architectural RESET value, not just M/C/I
-         * cleared.  SCTLR_EL1.SA (stack alignment check) and .EE must not
-         * survive a handoff: kernel early code assumes RESET state. */
-        sctlr = 0x30D00800UL;
+        __asm__ volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
+        sctlr &= ~(SCTLR_M | SCTLR_C | SCTLR_I);
         __asm__ volatile(
             "msr sctlr_el1, %0\n"
             "isb\n"

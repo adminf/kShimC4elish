@@ -791,17 +791,9 @@ static void charging_loop(void)
     }
 }
 #endif
-uint64_t kshim_handoff_dt = 0;
-
 int kshim_platform_prepare_handoff(void)
 {
 #if CONFIG_KSHIM_FRAMEBUFFER && CONFIG_KSHIM_LVGL
-    {
-        char hb[64];
-        snprintf(hb, sizeof(hb), "DT=%llx", (unsigned long long)kshim_handoff_dt);
-        kshim_lvgl_set_status(&Lvgl, hb);
-        for (int hi = 0; hi < 240; ++hi) menu_frame();
-    }
 #if CONFIG_KSHIM_TOUCH
     TouchReady = 0;
     if (touch_quiesce()) return -1;

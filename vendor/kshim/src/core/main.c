@@ -248,14 +248,9 @@ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt)
 
 extern void _arm64_mmu_setup(void);
 
-/* Last operation before leaving the runtime, after all boot diagnostics. */
-extern uint64_t kshim_handoff_dt;
-uint64_t g_last_dt = 0;
-
 static void prepare_boot(void)
 {
 
-    kshim_handoff_dt = g_last_dt;
     if (kshim_platform_prepare_handoff())
         printf("platform shutdown incomplete; continuing handoff\n");
     if (kshim_console_quiesce())
@@ -330,12 +325,10 @@ int kshim_main(
             print_entry_name(entry);
             printf(" at 0x%lx with DTB at 0x%lx\n",
                    linux_base + entry->offset, selected_device_tree);
-            g_last_dt = selected_device_tree;
             prepare_boot();
             arm64_boot_linux(linux_base + entry->offset,
                              selected_device_tree, entry_offset);
         }
-        g_last_dt = selected_device_tree;
         prepare_boot();
         arm64_boot_image(linux_base + entry->offset + entry->entry_offset,
                          selected_device_tree, kernel_arg1, kernel_arg2,
