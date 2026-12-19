@@ -2218,6 +2218,7 @@ static int platform_select(uint64_t fdt, const char *const *names,
         kshim_lvgl_set_entry_roles(&Lvgl, page->roles, page->count);
         kshim_boot_metrics_record_once(KSHIM_BOOT_STAGE_ENTRIES);
         kshim_lvgl_set_countdown(&Lvgl, menu.timeout);
+        kshim_lvgl_set_countdown(&Lvgl, 0U);
         uint64_t start = get_current_time();
         for (;;) {
             menu_frame();
