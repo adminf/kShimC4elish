@@ -2181,6 +2181,12 @@ static int platform_select(uint64_t fdt, const char *const *names,
     struct menu_page *page = &menu.pages[menu.page];
     GuiStatus = -1;
     int status = start_menu(menu.fdt, 0);
+    if (!status) {
+        char rbd[80];
+        uint64_t rb = kshim_mmu_image_base();
+        snprintf(rbd, sizeof(rbd), "RB=%llx", (unsigned long long)rb);
+        kshim_lvgl_set_status(&Lvgl, rbd);
+    }
 #if defined(CONFIG_KSHIM_UI_ATLAS) && CONFIG_KSHIM_UI_ATLAS
     /* start_menu() loads the NVM selection; sync afterwards so the first
      * Atlas build sees the saved last-boot index. */
