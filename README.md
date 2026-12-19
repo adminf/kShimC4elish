@@ -7,7 +7,8 @@
 刷入 `boot_a`（或先用 `fastboot boot` 临时启动测试）后，每次开机先进入横屏中文 Atlas 图形菜单（默认 **Android**、5 秒倒计时，音量键上下选择、电源键确认）：
 
 - **Android**：完整保留原厂 `boot.img`（支持 v1–v4）的内核与 ramdisk，直接跳转原厂内核，无需切换槽位或二次重启。
-- **Deepin**（Linux）：引导内嵌的 ARM64 `Image` + `DTB`（+ 可选 `initrd`），支持 Deepin / postmarketOS 等 Linux 发行版或 UEFI 载荷。
+- **Deepin**（Linux）：引导内嵌的 ARM64 `Image` + `DTB`（+ 可选 `initrd`），支持 Deepin / postmarketOS 等 Linux 发行版。
+- **UEFI BootShim**（实验性）：可将符合 EDK2-MSM / Mu-Silicium 格式的 `BootShim.bin + UEFI.fd` 作为独立 `FreeExec` 菜单项启动；需使用 `--uefi-boot`，详情见 [UEFI BootShim 打包说明](docs/uefi-bootshim.zh-CN.md)。
 
 ## 当前实机状态
 
@@ -54,6 +55,15 @@ bash scripts/make-boot.sh \
   --stock-boot stock_boot_a.img \
   --distro-boot deepin-boot.img \
   --out out/boot_a.img
+
+# 同时加入 UEFI BootShim 菜单项（可选）
+bash scripts/make-boot.sh \
+  --stock-boot stock_boot_a.img \
+  --distro-boot deepin-boot.img \
+  --uefi-boot Mu-elish.img \
+  --uefi-dtb elish-csot.dtb \
+  --default android \
+  --out out/boot_a-uefi.img
 
 # 建议先使用 fastboot boot 临时启动验证，确认正常后再刷入分区
 fastboot boot out/boot_a.img

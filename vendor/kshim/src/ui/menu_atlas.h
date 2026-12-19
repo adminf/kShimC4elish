@@ -213,6 +213,18 @@ static void AtlasRowClicked(lv_event_t *Event)
     KshimConfirmIndex((size_t)Index);
 }
 
+/* Main-page navigation is intentionally light: idle rows are transparent,
+ * so they cannot paint over the device/model header. Focused or selected rows
+ * still receive the normal Atlas card treatment for clear keyboard feedback. */
+static void AtlasNavRowStyle(lv_obj_t *Row)
+{
+  if (Row == NULL) return;
+  lv_obj_set_style_bg_opa(Row, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(Row, 0, 0);
+  lv_obj_set_style_bg_opa(Row, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
+  lv_obj_set_style_bg_opa(Row, LV_OPA_COVER, LV_STATE_CHECKED);
+}
+
 static lv_obj_t *AtlasRow(lv_obj_t *Parent, int32_t X, int32_t Y, int32_t W, int32_t H,
                           int Index, kshim_menu_role_t Role)
 {
@@ -248,6 +260,35 @@ static void AtlasBuildNav(void)
   const int32_t Margin = W * 21 / 1000;
   const int32_t SideW = W * 250 / 1000;
   const int32_t RowH = 104;
+
+  if (mContext->UiPage == 0U) {
+    /* Main-page navigation is the actual manifest-backed menu. Never bind
+     * semantic labels to fixed indexes: adding a payload (e.g. UEFI) shifts
+     * the manifest indexes but must not turn Advanced/Settings/Power into
+     * another payload. Each row therefore carries its own live entry index. */
+    lv_obj_add_flag(mAtlasSidebar, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(mAtlasSidebar, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(mAtlasSidebar, LV_SCROLLBAR_MODE_AUTO);
+    for (size_t i = 0; i < mContext->EntryCount; ++i) {
+      int32_t Y = (int32_t)i * (RowH + 12);
+      lv_obj_t *Row = AtlasRow(mAtlasSidebar, 0, Y, SideW, RowH,
+                               (int)i, mContext->Roles[i]);
+      if (Row == NULL) continue;
+      AtlasNavRowStyle(Row);
+      AtlasTextMiddle(Row, mContext->Entries[i], mAtlasNavFont, ATLAS_TEXT,
+                      92, SideW - 235);
+      if (mContext->ActionLabels[i] != NULL && mContext->ActionLabels[i][0] != '\0') {
+        AtlasTextMiddle(Row, mContext->ActionLabels[i], mAtlasBodyFont,
+                        ATLAS_MUTED, SideW - 132, 112);
+      }
+    }
+    lv_obj_scroll_to_y(mAtlasSidebar, 0, LV_ANIM_OFF);
+    return;
+  }
+
+  /* Subpages retain the static sidebar as a non-interactive navigation
+   * reference. Only content rows on the current page receive focus/actions. */
+  lv_obj_remove_flag(mAtlasSidebar, LV_OBJ_FLAG_SCROLLABLE);
   int Parent = AtlasParentNav(mContext->UiPage);
   for (size_t i = 0; i < 7; ++i) {
     int32_t Y = (int32_t)i * (RowH + 12);
@@ -259,17 +300,9 @@ static void AtlasBuildNav(void)
     lv_obj_set_style_border_side(Row, LV_BORDER_SIDE_LEFT, LV_STATE_CHECKED);
     lv_obj_set_style_border_width(Row, 4, LV_STATE_CHECKED);
     lv_obj_set_style_border_color(Row, lv_color_hex(ATLAS_TEXT), LV_STATE_CHECKED);
-    if (mContext->UiPage == 0U) {
-      lv_obj_add_flag(Row, LV_OBJ_FLAG_CLICKABLE);
-      lv_obj_add_event_cb(Row, AtlasRowFocused, LV_EVENT_ALL, NULL);
-      lv_obj_add_event_cb(Row, AtlasRowClicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-      if ((int)i == Parent) lv_obj_add_state(Row, LV_STATE_CHECKED);
-      lv_group_add_obj((lv_group_t *)mContext->Group, Row);
-    } else if ((int)i == Parent) {
-      lv_obj_add_state(Row, LV_STATE_CHECKED);
-    }
+    if ((int)i == Parent) lv_obj_add_state(Row, LV_STATE_CHECKED);
     AtlasIcon(Row, AtlasNavRole(i), Margin / 2 - 10, (RowH - 56) / 2, 56,
-              (mContext->UiPage != 0U && (int)i == Parent) ? ATLAS_TEXT : ATLAS_MUTED);
+              (int)i == Parent ? ATLAS_TEXT : ATLAS_MUTED);
     AtlasTextMiddle(Row, AtlasNavName(i), mAtlasNavFont, ATLAS_TEXT, 92, SideW - 110);
   }
 }
@@ -570,6 +603,8 @@ static void AtlasRebuild(size_t Initial)
       if (Focus != NULL) {
         lv_group_focus_obj(Focus);
         lv_obj_add_state(Focus, LV_STATE_CHECKED);
+        if (mContext->UiPage == 0U)
+          lv_obj_scroll_to_view(Focus, LV_ANIM_OFF);
       }
     }
   }
@@ -589,7 +624,13 @@ static int KshimAtlasInit(void)
   lv_obj_t *Screen = lv_screen_active();
   const int32_t W = AtlasW(), H = AtlasH();
   const int32_t Margin = W * 21 / 1000;
-  const int32_t HeaderH = H * 74 / 1000;
+  /* The subtitle sits below the title; reserve enough vertical space for
+   * both lines before placing the scrollable navigation/content panels. */
+  const int32_t HeaderTextBottom = Margin / 2 + 76 + 40;
+  const int32_t HeaderGap = H * 16 / 1000;
+  int32_t HeaderH = H * 74 / 1000;
+  if (HeaderH < HeaderTextBottom + HeaderGap)
+    HeaderH = HeaderTextBottom + HeaderGap;
   const int32_t FooterH = H * 46 / 1000;
   const int32_t SideW = W * 250 / 1000;
   const int32_t ContentX = Margin + SideW + W * 30 / 1000;

@@ -27,6 +27,7 @@
 #define KSHIM_MENU_DESC_BASE kshim_menu_text(KSHIM_TEXT_DESC_BASE)
 #define KSHIM_MENU_DESC_ANDROID kshim_menu_text(KSHIM_TEXT_DESC_ANDROID)
 #define KSHIM_MENU_DESC_GENERIC kshim_menu_text(KSHIM_TEXT_DESC_GENERIC)
+#define KSHIM_MENU_DESC_UEFI kshim_menu_text(KSHIM_TEXT_DESC_UEFI)
 #define KSHIM_MENU_DESC_INTERNAL kshim_menu_text(KSHIM_TEXT_DESC_INTERNAL)
 #define KSHIM_MENU_DESC_TF kshim_menu_text(KSHIM_TEXT_DESC_TF)
 #define KSHIM_MENU_DESC_DIAGNOSTIC kshim_menu_text(KSHIM_TEXT_DESC_DIAGNOSTIC)
@@ -56,6 +57,7 @@
 #define KSHIM_MENU_DESC_BASE "启动设备原有系统。"
 #define KSHIM_MENU_DESC_ANDROID "启动设备原有的 Android 系统。"
 #define KSHIM_MENU_DESC_GENERIC "启动所选系统。"
+#define KSHIM_MENU_DESC_UEFI "启动 Mu-Silicium UEFI 固件环境。"
 #define KSHIM_MENU_DESC_INTERNAL "启动安装在机身存储中的 ArmadaOS。"
 #define KSHIM_MENU_DESC_TF "启动安装在 TF 卡中的 ArmadaOS，请先插入对应 TF 卡。"
 #define KSHIM_MENU_DESC_DIAGNOSTIC "启动 Linux 诊断环境，用于检查启动和硬件问题。"
@@ -84,6 +86,7 @@
 #define KSHIM_MENU_DESC_BASE "Start the device's original system."
 #define KSHIM_MENU_DESC_ANDROID "Start the device's original Android system."
 #define KSHIM_MENU_DESC_GENERIC "Start the selected system."
+#define KSHIM_MENU_DESC_UEFI "Start the Mu-Silicium UEFI firmware environment."
 #define KSHIM_MENU_DESC_INTERNAL "Start ArmadaOS installed on internal storage."
 #define KSHIM_MENU_DESC_TF "Start ArmadaOS installed on the TF card. Insert the matching card first."
 #define KSHIM_MENU_DESC_DIAGNOSTIC "Start the Linux diagnostic environment to investigate boot and hardware problems."

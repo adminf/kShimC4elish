@@ -430,6 +430,13 @@ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt, uint64_t l
          * keep the manifest name so they are never assumed to be Android. */
         roles[count] = (entry->flags & MF_ENTRY_FLAG_BASE_IMAGE) != 0 ?
             KSHIM_MENU_ROLE_BASE : KSHIM_MENU_ROLE_UNKNOWN;
+        /* FreeExec is the UEFI BootShim path in this project. Keep it out of
+         * the single-Linux UNKNOWN candidate resolver and give the UI a
+         * dedicated firmware label/description. */
+        if (entry->type == MF_ENTRY_TYPE_FREE_EXEC) {
+            roles[count] = KSHIM_MENU_ROLE_UEFI;
+            descriptions[count] = KSHIM_MENU_DESC_UEFI;
+        }
 #if defined(CONFIG_KSHIM_MENU_BASE_ANDROID) && CONFIG_KSHIM_MENU_BASE_ANDROID
         if ((entry->flags & MF_ENTRY_FLAG_BASE_IMAGE) != 0 &&
             (entry->flags & MF_ENTRY_FLAG_HAS_DEVICE_TREE_BLOB) == 0) {
@@ -437,7 +444,14 @@ static uint32_t select_image(const MANIFEST_VIEW *view, uint64_t fdt, uint64_t l
             roles[count] = KSHIM_MENU_ROLE_ANDROID;
         }
 #endif
-        if ((entry->flags & MF_ENTRY_FLAG_HAS_DEVICE_TREE_BLOB) != 0) {
+        if ((entry->flags & MF_ENTRY_FLAG_HAS_DEVICE_TREE_BLOB) != 0 &&
+            entry->type == MF_ENTRY_TYPE_LINUX) {
+            /* These /chosen properties are kShim's Linux-payload menu metadata.
+             * A FreeExec payload may also carry a DTB, but it is not a Linux
+             * distribution and must not be reclassified as INTERNAL/TF or as
+             * a maintenance payload.  In the elish SINGLE_LINUX profile those
+             * roles are board-filtered/hidden, which otherwise makes a UEFI
+             * BootShim disappear from the boot menu. */
             const MANIFEST_ENTRY *dtb = view->entries[entry->device_tree_blob_entry];
             const void *blob = (const void *)(uintptr_t)(linux_base + dtb->offset);
 #if defined(CONFIG_KSHIM_MENU_SESSION_SETTINGS) && CONFIG_KSHIM_MENU_SESSION_SETTINGS
@@ -572,16 +586,27 @@ int kshim_main(
     struct device_info device_info = {0};
     if (runtime_fdt)
         device_info_read(runtime_fdt, &device_info);
-    /* Early, read-only ramoops capture from the validated runtime DT, taken
-     * exactly once before the memory snapshot/console/resources work.  The
-     * layout starts zeroed (valid == false) so a failed capture never leaves a
-     * consumable layout behind; the returned status is preserved for the
-     * normal-Linux bind decision and the recovery-only entry below. */
+    /* Read-only ramoops capture state.  Normal menu boots defer capture until
+     * a Linux entry with a private DTB is selected; UEFI/FreeExec handoffs do
+     * not probe or bind the Linux ramoops backend.  Recovery/diagnostic builds
+     * may still capture before their compile-time handoff below.  The layout
+     * starts invalid so a failed capture cannot leave stale state behind. */
     tb323fu_ramoops_layout ramoops_layout = {0};
-    int ramoops_capture_status = tb323fu_ramoops_capture(
+    int ramoops_capture_status = TB323FU_RAMOOPS_ERR_NOT_FOUND;
+    bool ramoops_capture_done = false;
+#if KSHIM_RAMOOPS_RECOVERY_ONLY || KSHIM_DIAGNOSTIC_BASE_ONLY || \
+    KSHIM_DIAGNOSTIC_RESOURCES_ONLY || KSHIM_DIAGNOSTIC_DT_ONLY || \
+    KSHIM_DIAGNOSTIC_MEMORY_ONLY
+    /* Diagnostic/recovery builds need the early read-only snapshot before
+     * their compile-time handoff.  Normal menu boots defer capture until a
+     * Linux entry is actually selected; a FreeExec/UEFI entry never probes
+     * or binds the Linux ramoops backend. */
+    ramoops_capture_status = tb323fu_ramoops_capture(
         runtime_fdt,
         runtime_fdt ? fdt_totalsize(runtime_fdt) : 0,
         &ramoops_layout);
+    ramoops_capture_done = true;
+#endif
 #if KSHIM_RAMOOPS_RECOVERY_ONLY
     /* Recovery-only entry (compile-time): runs immediately after runtime DT
      * validation and the read-only capture and before the memory snapshot,
@@ -870,6 +895,22 @@ int kshim_main(
                 view.entries[entry->device_tree_blob_entry];
             uint64_t payload_device_tree = linux_base + dtb->offset;
             selected_device_tree = payload_device_tree;
+
+            if (entry->type != MF_ENTRY_TYPE_LINUX) {
+                /* A UEFI BootShim consumes the original DTB it was built with.
+                 * Do not merge runtime memory, bind ramoops, rewrite /chosen,
+                 * add simplefb/initrd nodes, export kShim metrics, or repack
+                 * this payload tree.  The validated manifest FDT is handed
+                 * through byte-for-byte at the final FreeExec branch. */
+                printf("Using unmodified payload DTB for FreeExec entry\n");
+            } else {
+                if (!ramoops_capture_done) {
+                    ramoops_capture_status = tb323fu_ramoops_capture(
+                        runtime_fdt,
+                        runtime_fdt ? fdt_totalsize(runtime_fdt) : 0,
+                        &ramoops_layout);
+                    ramoops_capture_done = true;
+                }
 
             /* Every entry that selects a custom DTB automatically uses the
              * new snapshot/overlay API -- no Linux-only opt-in property and
@@ -1288,6 +1329,7 @@ int kshim_main(
                 printf("Memory handoff failed; booting base image\n");
                 prepare_boot();
                 arm64_boot_linux(linux_base, device_tree_address, 4);
+            }
             }
         }
 #if defined(CONFIG_KSHIM_DIAG_MARKER) && CONFIG_KSHIM_DIAG_MARKER

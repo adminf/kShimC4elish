@@ -10,21 +10,27 @@ usage:
   scripts/make-boot.sh --stock-boot <stock_boot_a.img> --distro-boot <linux-boot.img> [options]
   scripts/make-boot.sh --stock-boot <stock_boot_a.img> --linux-image <Image> --dtb <dtb> [--initrd <img>] [options]
 
+optional UEFI entry:
+  --uefi-boot <boot.img>    EDK2-MSM / Mu-Silicium BootShim + UEFI FD Android boot image
+  --uefi-dtb <dtb>          explicit UEFI DTB (only if boot image has no DTB)
+
 options:
   --out <file>        output image (default: out/boot_a.img)
   --runtime <file>    kShimC runtime (default: out/runtime.bin, 4 MiB)
-  --default android|linux   menu default (default: android)
+  --default android|linux|uefi menu default (default: android)
   --timeout-ms N      menu timeout (default: 8000)
   --bootargs STR      Linux cmdline (default: root=PARTLABEL=linux rw rootwait)
   --keep-payload      keep the extracted payload directory
   -h, --help
 
-The runtime only changes when the menu/config changes; extract + repack do not
-need a cross compiler. If the packer binary is missing it is built with cmake.
+The runtime contains the menu and handoff code. Rebuild it after changing any
+vendor/kshim/src source or config; this script never silently rebuilds it.
+Extract + repack alone do not need a cross compiler. If the packer binary is
+missing it is built with cmake.
 USAGE
 }
 
-stock=""; distro=""; image=""; dtb=""; initrd=""
+stock=""; distro=""; image=""; dtb=""; initrd=""; uefi=""; uefi_dtb=""
 out="$ROOT/out/boot_a.img"; runtime="${KSHIM_RUNTIME:-}"
 if [ -z "$runtime" ]; then
   if [ -f "$ROOT/out/runtime.bin" ]; then runtime="$ROOT/out/runtime.bin"
@@ -39,6 +45,8 @@ while [ $# -gt 0 ]; do
     --linux-image) image=$2; shift 2 ;;
     --dtb) dtb=$2; shift 2 ;;
     --initrd) initrd=$2; shift 2 ;;
+    --uefi-boot) uefi=$2; shift 2 ;;
+    --uefi-dtb) uefi_dtb=$2; shift 2 ;;
     --out|-o) out=$2; shift 2 ;;
     --runtime) runtime=$2; shift 2 ;;
     --default) default=$2; shift 2 ;;
@@ -52,6 +60,9 @@ done
 
 [ -n "$stock" ] || { echo "missing --stock-boot" >&2; usage >&2; exit 1; }
 [ -f "$stock" ] || { echo "missing file: $stock" >&2; exit 1; }
+[ -z "$uefi_dtb" ] || [ -n "$uefi" ] || { echo "--uefi-dtb requires --uefi-boot" >&2; exit 1; }
+[ -z "$uefi" ] || [ -f "$uefi" ] || { echo "missing UEFI boot image: $uefi" >&2; exit 1; }
+[ -z "$uefi_dtb" ] || [ -f "$uefi_dtb" ] || { echo "missing UEFI DTB: $uefi_dtb" >&2; exit 1; }
 if [ -n "$distro" ]; then
   [ -z "$image$dtb$initrd" ] || { echo "use either --distro-boot or --linux-image/--dtb" >&2; exit 1; }
 elif [ -n "$image" ] && [ -n "$dtb" ]; then
@@ -76,6 +87,12 @@ if [ ! -f "$runtime" ]; then
 fi
 rsize=$(stat -c %s "$runtime")
 [ "$rsize" -eq 4194304 ] || { echo "runtime must be exactly 4 MiB, got $rsize" >&2; exit 1; }
+if find "$ROOT/vendor/kshim/src" "$ROOT/config/elish_defconfig" -type f -newer "$runtime" -print -quit | grep -q .; then
+  echo "error: runtime is older than kShim runtime sources/configuration" >&2
+  echo "rebuild it with: scripts/build_runtime.sh config/elish_defconfig out/runtime" >&2
+  echo "then pass --runtime out/runtime.bin when packaging" >&2
+  exit 1
+fi
 
 mkdir -p "$ROOT/out"
 work=$(mktemp -d "$ROOT/out/.make-boot.XXXXXX")
@@ -92,9 +109,11 @@ fi
 "$ROOT/scripts/prepare.sh" "${prep[@]}"
 [ "$keep" -eq 1 ] && echo "payload kept in $work"
 
-"$ROOT/scripts/build.sh" \
-  --payload "$work" --runtime "$runtime" --out "$out" \
-  --default "$default" --timeout-ms "$timeout" --bootargs "$bootargs"
+build_args=(--payload "$work" --runtime "$runtime" --out "$out"
+            --default "$default" --timeout-ms "$timeout" --bootargs "$bootargs")
+[ -n "$uefi" ] && build_args+=(--uefi-boot "$uefi")
+[ -n "$uefi_dtb" ] && build_args+=(--uefi-dtb "$uefi_dtb")
+"$ROOT/scripts/build.sh" "${build_args[@]}"
 
 echo
 echo "boot image: $out"

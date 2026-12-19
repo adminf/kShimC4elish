@@ -2645,6 +2645,7 @@ static const lv_image_dsc_t *AtlasIconAsset(kshim_menu_role_t Role)
 {
   switch (Role) {
   case KSHIM_MENU_ROLE_BASE: case KSHIM_MENU_ROLE_ANDROID: return &AtlasIconAndroid;
+  case KSHIM_MENU_ROLE_UEFI: return &AtlasIconGear;
   case KSHIM_MENU_ROLE_INTERNAL: case KSHIM_MENU_ROLE_TF: return &AtlasIconLinux;
   case KSHIM_MENU_ROLE_ADVANCED: case KSHIM_MENU_ROLE_DEFAULT: return &AtlasIconGear;
   case KSHIM_MENU_ROLE_FASTBOOT: return &AtlasIconBolt;

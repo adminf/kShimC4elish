@@ -156,6 +156,8 @@ static const char *const kshim_menu_text_table[2][KSHIM_TEXT_COUNT] = {
         [KSHIM_TEXT_UNAVAILABLE]      = "镜像未提供对应启动内容。",
         [KSHIM_TEXT_ACTION_UNAVAILABLE] = "不可用",
         [KSHIM_TEXT_DESC_BACK_PARENT] = "返回上一级。",
+        [KSHIM_TEXT_NAME_UEFI] = "UEFI",
+        [KSHIM_TEXT_DESC_UEFI] = "启动 Mu-Silicium UEFI 固件环境。",
     },
     [KSHIM_MENU_LANG_EN] = {
         [KSHIM_TEXT_TITLE]          = "KShimC Launcher",
@@ -277,6 +279,8 @@ static const char *const kshim_menu_text_table[2][KSHIM_TEXT_COUNT] = {
         [KSHIM_TEXT_UNAVAILABLE]      = "No matching image content is provided.",
         [KSHIM_TEXT_ACTION_UNAVAILABLE] = "Unavailable",
         [KSHIM_TEXT_DESC_BACK_PARENT] = "Return to the previous menu.",
+        [KSHIM_TEXT_NAME_UEFI] = "UEFI Firmware",
+        [KSHIM_TEXT_DESC_UEFI] = "Start the Mu-Silicium UEFI firmware environment.",
     },
 };
 
@@ -305,6 +309,7 @@ static const kshim_menu_text_id kshim_menu_role_name_table[KSHIM_MENU_ROLE_MAX +
     [KSHIM_MENU_ROLE_DEVICE_AUTO] = KSHIM_TEXT_DEVICE_AUTO_NAME,
     [KSHIM_MENU_ROLE_DEVICE_TB322FC] = KSHIM_TEXT_DEVICE_TB322FC_NAME,
     [KSHIM_MENU_ROLE_DEVICE_TB323FU] = KSHIM_TEXT_DEVICE_TB323FU_NAME,
+    [KSHIM_MENU_ROLE_UEFI]       = KSHIM_TEXT_NAME_UEFI,
 };
 
 /* Role -> description id; KSHIM_TEXT_COUNT means "use the caller fallback". */
@@ -332,6 +337,7 @@ static const kshim_menu_text_id kshim_menu_role_desc_table[KSHIM_MENU_ROLE_MAX +
     [KSHIM_MENU_ROLE_DEVICE_AUTO] = KSHIM_TEXT_DEVICE_AUTO_DESC,
     [KSHIM_MENU_ROLE_DEVICE_TB322FC] = KSHIM_TEXT_DEVICE_TB322FC_DESC,
     [KSHIM_MENU_ROLE_DEVICE_TB323FU] = KSHIM_TEXT_DEVICE_TB323FU_DESC,
+    [KSHIM_MENU_ROLE_UEFI]       = KSHIM_TEXT_DESC_UEFI,
 };
 
 kshim_menu_language_t kshim_menu_get_language(void)

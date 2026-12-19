@@ -75,8 +75,10 @@ typedef enum kshim_menu_role_t {
     KSHIM_MENU_ROLE_DEVICE_AUTO,
     KSHIM_MENU_ROLE_DEVICE_TB322FC,
     KSHIM_MENU_ROLE_DEVICE_TB323FU,
+    /* FreeExec entries are firmware handoffs (UEFI), not Linux candidates. */
+    KSHIM_MENU_ROLE_UEFI,
     /* Highest valid role; the role tables are sized with it + 1. */
-    KSHIM_MENU_ROLE_MAX = KSHIM_MENU_ROLE_DEVICE_TB323FU
+    KSHIM_MENU_ROLE_MAX = KSHIM_MENU_ROLE_UEFI
 } kshim_menu_role_t;
 
 /* Localized label for a known role. UNKNOWN and BASE return `fallback`
@@ -258,6 +260,9 @@ typedef enum kshim_menu_text_id {
     KSHIM_TEXT_AVAILABLE,
     KSHIM_TEXT_INFO_NOTE,
     KSHIM_TEXT_ADVANCED_NOTE,
+    /* Firmware boot payload presented as its own selectable menu row. */
+    KSHIM_TEXT_NAME_UEFI,
+    KSHIM_TEXT_DESC_UEFI,
 
     KSHIM_TEXT_COUNT
 } kshim_menu_text_id;
