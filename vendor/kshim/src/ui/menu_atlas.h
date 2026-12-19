@@ -667,7 +667,7 @@ static int KshimAtlasInit(void)
 
   AtlasText(mAtlasRoot, KSHIM_MENU_TEXT_TITLE("KShimC"), mAtlasTitleFont, ATLAS_TEXT,
             Margin, Margin / 2, W * 55 / 100, 72);
-  AtlasText(mAtlasRoot, "emuna \u00b7 v" KSHIM_BUILD_VERSION, mAtlasBodyFont,
+  AtlasText(mAtlasRoot, "Xiaomi Pad 5 Pro 5G \u00b7 emuna \u00b7 v" KSHIM_BUILD_VERSION, mAtlasBodyFont,
             ATLAS_MUTED, Margin, Margin / 2 + 76, W * 55 / 100, 40);
   mAtlasLang = AtlasText(mAtlasRoot, kshim_menu_text(KSHIM_TEXT_LANGUAGE_STATE),
                          mAtlasBodyFont, ATLAS_MUTED, W - Margin - 260, Margin / 2 + 34,
